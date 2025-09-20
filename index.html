@@ -174,19 +174,7 @@
         </div>
     </div>
 
-    <!-- Firebase SDK Scripts -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, collection, onSnapshot, addDoc, updateDoc, doc, deleteDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-        // Set log level to debug for Firestore
-        setLogLevel('Debug');
-
-        // Global Variables
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
-
+    <script>
         // DOM Elements
         const passwordModal = document.getElementById('password-modal');
         const passwordForm = document.getElementById('password-form');
@@ -218,7 +206,6 @@
         const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
         const imageUploadInput = document.getElementById('image-upload');
 
-        let db, auth, userId;
         let allRecipes = [];
         let displayedRecipes = [];
 
@@ -228,6 +215,7 @@
         // Default placeholder recipes
         const placeholderRecipes = [
             {
+                id: '1',
                 name: "Spaghetti Carbonara",
                 imageUrl: "https://images.unsplash.com/photo-1621996346565-e99d2165a257?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1770&q=80",
                 baseServings: 2,
@@ -235,6 +223,7 @@
                 instructions: "1. Cook spaghetti according to package directions.\n2. In a bowl, whisk egg with Pecorino cheese and a generous amount of black pepper.\n3. Fry guanciale in a pan until crispy. Remove the fat, leaving a little in the pan.\n4. Drain the pasta and add it to the pan with the guanciale. Toss to coat.\n5. Remove from heat and quickly pour in the egg and cheese mixture, tossing to combine. The heat from the pasta will cook the egg, creating a creamy sauce. Serve immediately."
             },
             {
+                id: '2',
                 name: "Classic Pancakes",
                 imageUrl: "https://images.unsplash.com/photo-1528207776546-34d31034f24d?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1770&q=80",
                 baseServings: 4,
@@ -242,7 +231,6 @@
                 instructions: "1. In a large bowl, sift together the flour, baking powder, salt, and sugar.\n2. Make a well in the center and pour in the milk, egg, and melted butter. Mix until smooth.\n3. Heat a lightly oiled griddle or frying pan over medium-high heat. Pour or scoop the batter onto the griddle, using approximately 1/4 cup for each pancake.\n4. Cook until bubbles appear on the surface and the edges are cooked. Flip and cook until golden brown."
             }
         ];
-
 
         // Function to show a message box
         function showMessage(message, type = 'success') {
@@ -256,56 +244,23 @@
             }, 3000);
         }
 
-        // Initialize Firebase and set up listener
-        async function initializeFirebase() {
-            try {
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
-
-                // Sign in anonymously if no auth token is provided
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    await signInWithCustomToken(auth, __initial_auth_token);
-                } else {
-                    await signInAnonymously(auth);
-                }
-
-                userId = auth.currentUser?.uid || 'anonymous';
-                console.log("Firebase initialized. User ID:", userId);
-
-                // Start listening for recipe data
-                setupRecipeListener();
-            } catch (error) {
-                console.error("Firebase initialization failed:", error);
-                showMessage('Failed to initialize application. Please try again.', 'error');
-                loadingScreen.classList.add('hidden');
-            }
+        // Save recipes to localStorage
+        function saveRecipes() {
+            localStorage.setItem('recipes', JSON.stringify(allRecipes));
         }
 
-        // Set up real-time listener for recipes
-        function setupRecipeListener() {
-            const recipesCollectionRef = collection(db, `artifacts/${appId}/public/data/recipes`);
-            onSnapshot(recipesCollectionRef, (querySnapshot) => {
-                allRecipes = [];
-                querySnapshot.forEach((doc) => {
-                    const recipe = { id: doc.id, ...doc.data() };
-                    allRecipes.push(recipe);
-                });
-                
-                // If no recipes are in Firestore, use the placeholder data
-                if (allRecipes.length === 0) {
-                    allRecipes = placeholderRecipes.map(recipe => ({ ...recipe, id: crypto.randomUUID() }));
-                }
-                
-                filterAndPopulateRecipes();
-                
-                loadingScreen.classList.add('opacity-0');
-                setTimeout(() => loadingScreen.classList.add('hidden'), 500);
-
-            }, (error) => {
-                console.error("Error fetching recipes:", error);
-                showMessage('Failed to load recipes. Please check your connection.', 'error');
-            });
+        // Load recipes from localStorage or use placeholders
+        function loadRecipes() {
+            const storedRecipes = localStorage.getItem('recipes');
+            if (storedRecipes) {
+                allRecipes = JSON.parse(storedRecipes);
+            } else {
+                allRecipes = placeholderRecipes;
+                saveRecipes(); // Save placeholders for the first time
+            }
+            filterAndPopulateRecipes();
+            loadingScreen.classList.add('opacity-0');
+            setTimeout(() => loadingScreen.classList.add('hidden'), 500);
         }
         
         // Function to filter recipes based on search input and populate the dropdown
@@ -329,6 +284,7 @@
                     option.textContent = recipe.name;
                     recipeSelect.appendChild(option);
                 });
+                // Select the first recipe automatically if there are results
                 recipeSelect.value = displayedRecipes[0].id;
                 displayRecipe(displayedRecipes[0].id);
             }
@@ -442,7 +398,7 @@
                 showForm(true);
                 document.getElementById('recipe-name').value = recipe.name;
                 document.getElementById('base-servings').value = recipe.baseServings;
-                document.getElementById('ingredients-input').value = recipe.ingredients.join('\n');
+                document.getElementById('ingredients-input').value = Array.isArray(recipe.ingredients) ? recipe.ingredients.join('\n') : recipe.ingredients;
                 document.getElementById('instructions-input').value = recipe.instructions;
                 recipeIdInput.value = recipe.id;
                 imageUploadInput.value = ''; // Clear file input for editing
@@ -455,22 +411,17 @@
 
         confirmDeleteBtn.addEventListener('click', async () => {
             const selectedRecipeId = recipeSelect.value;
-            if (!selectedRecipeId || selectedRecipeId.startsWith('default-')) {
-                showMessage('Cannot delete placeholder recipes!', 'error');
+            if (!selectedRecipeId) {
+                showMessage('No recipe selected to delete.', 'error');
                 confirmationModal.classList.add('hidden');
                 return;
             }
-            try {
-                const docRef = doc(db, `artifacts/${appId}/public/data/recipes`, selectedRecipeId);
-                await deleteDoc(docRef);
-                showMessage('Recipe deleted successfully!');
-                confirmationModal.classList.add('hidden');
-                recipeDisplay.classList.add('hidden');
-            } catch (error) {
-                console.error("Error deleting document: ", error);
-                showMessage('Failed to delete recipe. Please try again.', 'error');
-                confirmationModal.classList.add('hidden');
-            }
+            allRecipes = allRecipes.filter(r => r.id !== selectedRecipeId);
+            saveRecipes();
+            showMessage('Recipe deleted successfully!');
+            confirmationModal.classList.add('hidden');
+            recipeDisplay.classList.add('hidden');
+            loadRecipes(); // Reload to update dropdown
         });
 
         cancelDeleteBtn.addEventListener('click', () => {
@@ -568,25 +519,33 @@
                 imageData: imageData
             };
 
-            try {
-                if (recipeId) {
-                    // Update existing recipe
-                    const docRef = doc(db, `artifacts/${appId}/public/data/recipes`, recipeId);
-                    await updateDoc(docRef, recipeData);
+            if (recipeId) {
+                // Update existing recipe
+                const index = allRecipes.findIndex(r => r.id === recipeId);
+                if (index !== -1) {
+                    // Update the image if a new one was uploaded
+                    if (imageData) {
+                        allRecipes[index] = { ...allRecipes[index], ...recipeData };
+                    } else {
+                        // Keep the old image if no new one was uploaded
+                        allRecipes[index] = { ...allRecipes[index], ...recipeData, imageData: allRecipes[index].imageData || allRecipes[index].imageUrl };
+                    }
                     showMessage('Recipe updated successfully!');
-                } else {
-                    // Add new recipe
-                    const recipesCollectionRef = collection(db, `artifacts/${appId}/public/data/recipes`);
-                    await addDoc(recipesCollectionRef, recipeData);
-                    showMessage('Recipe added successfully!');
                 }
-                recipeForm.reset();
-                recipeForm.classList.add('hidden');
-                addRecipeBtn.classList.remove('hidden');
-            } catch (error) {
-                console.error("Error saving document: ", error);
-                showMessage('Failed to save recipe. Please try again.', 'error');
+            } else {
+                // Add new recipe
+                const newId = Date.now().toString(); // Simple unique ID
+                const newRecipe = { id: newId, ...recipeData };
+                allRecipes.push(newRecipe);
+                showMessage('Recipe added successfully!');
             }
+            
+            saveRecipes();
+            loadRecipes(); // Reload to refresh the dropdown
+            
+            recipeForm.reset();
+            recipeForm.classList.add('hidden');
+            addRecipeBtn.classList.remove('hidden');
         });
         
         // Password form submission handler
@@ -595,7 +554,7 @@
             if (passwordInput.value === password) {
                 passwordModal.classList.add('hidden');
                 mainContent.classList.remove('hidden');
-                initializeFirebase();
+                loadRecipes();
             } else {
                 passwordError.classList.remove('hidden');
                 passwordInput.value = '';
